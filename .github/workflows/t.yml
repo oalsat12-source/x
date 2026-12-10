@@ -1,0 +1,56 @@
+name: t
+on:
+  schedule:
+    - cron: '5 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      DEST: web.telegram.org
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: نبض
+        run: |
+          date -u > .alive
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add .alive && git commit -m "alive $(date -u +%FT%T)" || true
+          git push || true
+
+      - name: تشغيل
+        run: |
+          sudo apt-get -y install unzip >/dev/null
+          curl -sL https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip -o x.zip
+          unzip -q x.zip xray && chmod +x xray
+          U=$(cat /proc/sys/kernel/random/uuid)
+          K=$(./xray x25519)
+          P=$(echo "$K" | awk -F': *' '/Private/{print $2}' | tr -d ' \r')
+          Q=$(echo "$K" | awk -F': *' '/Public|Password/{print $2}' | tr -d ' \r')
+          S=$(openssl rand -hex 8)
+          IP=$(curl -s https://api.ipify.org)
+          cat > c.json <<EOF
+          {"log":{"loglevel":"none"},
+           "inbounds":[{"listen":"0.0.0.0","port":443,"protocol":"vless",
+            "settings":{"clients":[{"id":"$U","flow":"xtls-rprx-vision"}],"decryption":"none"},
+            "streamSettings":{"network":"tcp","security":"reality",
+             "realitySettings":{"dest":"$DEST:443","serverNames":["$DEST"],"privateKey":"$P","shortIds":["$S"]}}}],
+           "outbounds":[{"protocol":"freedom"}]}
+          EOF
+          LINK="vless://$U@$IP:443?encryption=none&security=reality&sni=$DEST&fp=chrome&pbk=$Q&sid=$S&flow=xtls-rprx-vision&type=tcp#gh"
+          echo "$LINK" >> $GITHUB_STEP_SUMMARY
+          curl -s -X PATCH \
+            -H "Authorization: token ${{ secrets.GH_PAT }}" \
+            -H "Accept: application/vnd.github+json" \
+            -d "{\"files\":{\"sub.txt\":{\"content\":\"$LINK\"}}}" \
+            https://api.github.com/gists/${{ secrets.GIST_ID }} >/dev/null
+          sudo ./xray run -c c.json &
+          sleep 8
+          sudo ss -ltnp | grep 443
+          sleep 20900
