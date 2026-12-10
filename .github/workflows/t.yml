@@ -30,6 +30,7 @@ jobs:
           Q=$(echo "$K" | awk -F': *' '/Public|Password/{print $2}' | tr -d ' \r')
           S=$(openssl rand -hex 8)
           IP=$(curl -s https://api.ipify.org)
+          echo "IP=$IP" >> $GITHUB_STEP_SUMMARY
           cat > c.json <<EOF
           {"log":{"loglevel":"none"},
            "inbounds":[{"listen":"0.0.0.0","port":443,"protocol":"vless",
@@ -73,4 +74,13 @@ jobs:
           sudo ./xray run -c c.json &
           sleep 8
           sudo ss -ltnp | grep 443
+          cat > cl.json <<EOF
+          {"log":{"loglevel":"none"},
+           "inbounds":[{"listen":"127.0.0.1","port":1081,"protocol":"socks","settings":{"udp":false}}],
+           "outbounds":[{"protocol":"vless","settings":{"vnext":[{"address":"127.0.0.1","port":443,"users":[{"id":"$U","flow":"xtls-rprx-vision","encryption":"none"}]}]},
+           "streamSettings":{"network":"tcp","security":"reality","realitySettings":{"serverName":"$DEST","fingerprint":"chrome","publicKey":"$Q","shortId":"$S"}}}]}
+           EOF
+          ./xray run -c cl.json &
+          sleep 4
+          curl -s --socks5-hostname 127.0.0.1:1081 -o /dev/null -w 'SELFTEST=%{http_code}\n' --max-time 12 https://www.gstatic.com/generate_204
           sleep 20000
