@@ -1,7 +1,7 @@
 name: t
 on:
   schedule:
-    - cron: '5 */6 * * *'
+    - cron: '5 */3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -17,15 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: نبض
-        run: |
-          date -u > .alive
-          git config user.name bot
-          git config user.email bot@users.noreply.github.com
-          git add .alive && git commit -m "alive $(date -u +%FT%T)" || true
-          git push || true
-
-      - name: تشغيل
+      - name: تجهيز ونشر
         env:
           T: ${{ secrets.GH_PAT }}
         run: |
@@ -47,18 +39,38 @@ jobs:
            "outbounds":[{"protocol":"freedom"}]}
           EOF
           LINK="vless://$U@$IP:443?encryption=none&security=reality&sni=$DEST&fp=chrome&pbk=$Q&sid=$S&flow=xtls-rprx-vision&type=tcp#tg"
+          ME=$GITHUB_REPOSITORY_OWNER
+          API="https://api.github.com"
+          H1="Authorization: token $T"
+          H2="Accept: application/vnd.github+json"
+          ID=$(curl -s -H "$H1" "$API/gists?per_page=100" | jq -r '[.[]|select(.description=="sub")][0].id // empty')
           jq -n --arg c "$LINK" '{description:"sub",public:false,files:{"sub.txt":{content:$c}}}' > g.json
-          if [ -s .gist_id ]; then
-            curl -s -X PATCH -H "Authorization: token $T" -H "Accept: application/vnd.github+json" --data @g.json "https://api.github.com/gists/$(cat .gist_id)" >/dev/null
+          RES=""
+          if [ -n "$ID" ]; then
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -H "$H1" -H "$H2" --data @g.json "$API/gists/$ID")
           else
-            R=$(curl -s -X POST -H "Authorization: token $T" -H "Accept: application/vnd.github+json" --data @g.json https://api.github.com/gists)
-            echo "$R" | jq -r '.id' > .gist_id
-            git add .gist_id && git commit -m "gist" && git push || true
+            RES=$(curl -s -X POST -H "$H1" -H "$H2" --data @g.json "$API/gists")
+            ID=$(echo "$RES" | jq -r '.id // empty')
+            CODE=$(echo "$ID" | grep -qE '^[0-9a-f]{20,}$' && echo 200 || echo 000)
           fi
-          ME=$(curl -s -H "Authorization: token $T" https://api.github.com/user | jq -r '.login')
-          SUB="https://gist.githubusercontent.com/$ME/$(cat .gist_id)/raw/sub.txt"
+          if [ "$CODE" != "200" ] || ! echo "$ID" | grep -qE '^[0-9a-f]{20,}$'; then
+            echo "::error::فشل نشر الاشتراك (رمز $CODE) - التوكن يجب أن يكون كلاسيكيًا بصلاحية gist فقط. الرد: $RES"
+            exit 1
+          fi
+          SUB="https://gist.githubusercontent.com/$ME/$ID/raw/sub.txt"
           echo "رابط الاشتراك: $SUB" >> $GITHUB_STEP_SUMMARY
+          echo "SUB=$SUB"
+          date -u > .alive
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git pull --rebase -q || true
+          git add .alive
+          git commit -m "alive $(date -u +%FT%T)" || true
+          git push || { git pull --rebase -q; git push; }
+
+      - name: تشغيل
+        run: |
           sudo ./xray run -c c.json &
           sleep 8
           sudo ss -ltnp | grep 443
-          sleep 20900
+          sleep 20000
