@@ -40,12 +40,23 @@ jobs:
            "outbounds":[{"protocol":"freedom","settings":{"domainStrategy":"UseIPv4"}}]}
           EOF
           LINK="vless://$U@$IP:443?encryption=none&security=reality&sni=$DEST&fp=chrome&pbk=$Q&sid=$S&flow=xtls-rprx-vision&type=tcp#tg"
+          cat > sb.json <<EOF
+          {"log":{"level":"warn"},
+           "dns":{"servers":[{"tag":"r","address":"https://1.1.1.1/dns-query","detour":"proxy"},{"tag":"l","address":"1.1.1.1"}],
+            "rules":[{"outbound":"any","server":"l"}],"final":"r","strategy":"ipv4_only"},
+           "outbounds":[
+            {"type":"vless","tag":"proxy","server":"$IP","server_port":443,"uuid":"$U","flow":"xtls-rprx-vision",
+             "tls":{"enabled":true,"server_name":"$DEST","utls":{"enabled":true,"fingerprint":"chrome"},
+              "reality":{"enabled":true,"public_key":"$Q","short_id":"$S"}}},
+            {"type":"direct","tag":"direct"}],
+           "route":{"rules":[{"protocol":"dns","outbound":"proxy"}],"final":"proxy","auto_detect_interface":true}}
+          EOF
           ME=$GITHUB_REPOSITORY_OWNER
           API="https://api.github.com"
           H1="Authorization: token $T"
           H2="Accept: application/vnd.github+json"
           ID=$(curl -s -H "$H1" "$API/gists?per_page=100" | jq -r '[.[]|select(.description=="sub")][0].id // empty')
-          jq -n --arg c "$LINK" '{description:"sub",public:false,files:{"sub.txt":{content:$c}}}' > g.json
+          jq -n --arg c "$LINK" --arg j "$(cat sb.json)" '{description:"sub",public:false,files:{"sub.txt":{content:$c},"sb.json":{content:$j}}}' > g.json
           RES=""
           if [ -n "$ID" ]; then
             CODE=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -H "$H1" -H "$H2" --data @g.json "$API/gists/$ID")
@@ -58,17 +69,10 @@ jobs:
             echo "::error::فشل نشر الاشتراك (رمز $CODE). الرد: $RES"
             exit 1
           fi
-          SUB="https://gist.githubusercontent.com/$ME/$ID/raw/sub.txt"
+          B="https://gist.githubusercontent.com/$ME/$ID/raw"
           echo "IP=$IP" >> $GITHUB_STEP_SUMMARY
-          echo "رابط الاشتراك: $SUB" >> $GITHUB_STEP_SUMMARY
-          echo "SUB=$SUB"
-          date -u > .alive
-          git config user.name bot
-          git config user.email bot@users.noreply.github.com
-          git add .alive
-          git commit -m "alive $(date -u +%FT%T)" || true
-          git pull --rebase --autostash -q || true
-          git push || { git pull --rebase --autostash -q; git push; }
+          echo "عادي: $B/sub.txt" >> $GITHUB_STEP_SUMMARY
+          echo "JSON: $B/sb.json" >> $GITHUB_STEP_SUMMARY
 
       - name: تشغيل
         run: |
