@@ -33,10 +33,11 @@ jobs:
           cat > c.json <<EOF
           {"log":{"loglevel":"none"},
            "inbounds":[{"listen":"0.0.0.0","port":443,"protocol":"vless",
+            "sniffing":{"enabled":true,"destOverride":["http","tls"]},
             "settings":{"clients":[{"id":"$U","flow":"xtls-rprx-vision"}],"decryption":"none"},
             "streamSettings":{"network":"tcp","security":"reality",
              "realitySettings":{"dest":"$DEST:443","serverNames":["$DEST"],"privateKey":"$P","shortIds":["$S"]}}}],
-           "outbounds":[{"protocol":"freedom"}]}
+           "outbounds":[{"protocol":"freedom","settings":{"domainStrategy":"UseIPv4"}}]}
           EOF
           LINK="vless://$U@$IP:443?encryption=none&security=reality&sni=$DEST&fp=chrome&pbk=$Q&sid=$S&flow=xtls-rprx-vision&type=tcp#tg"
           ME=$GITHUB_REPOSITORY_OWNER
