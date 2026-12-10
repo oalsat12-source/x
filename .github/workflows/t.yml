@@ -7,12 +7,13 @@ on:
 permissions:
   contents: write
 
+env:
+  DEST: web.telegram.org
+
 jobs:
   up:
     runs-on: ubuntu-latest
     timeout-minutes: 355
-    env:
-      DEST: web.telegram.org
     steps:
       - uses: actions/checkout@v4
 
@@ -25,8 +26,10 @@ jobs:
           git push || true
 
       - name: تشغيل
+        env:
+          T: ${{ secrets.GH_PAT }}
         run: |
-          sudo apt-get -y install unzip >/dev/null
+          sudo apt-get -y install unzip jq >/dev/null
           curl -sL https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip -o x.zip
           unzip -q x.zip xray && chmod +x xray
           U=$(cat /proc/sys/kernel/random/uuid)
@@ -43,13 +46,18 @@ jobs:
              "realitySettings":{"dest":"$DEST:443","serverNames":["$DEST"],"privateKey":"$P","shortIds":["$S"]}}}],
            "outbounds":[{"protocol":"freedom"}]}
           EOF
-          LINK="vless://$U@$IP:443?encryption=none&security=reality&sni=$DEST&fp=chrome&pbk=$Q&sid=$S&flow=xtls-rprx-vision&type=tcp#gh"
-          echo "$LINK" >> $GITHUB_STEP_SUMMARY
-          curl -s -X PATCH \
-            -H "Authorization: token ${{ secrets.GH_PAT }}" \
-            -H "Accept: application/vnd.github+json" \
-            -d "{\"files\":{\"sub.txt\":{\"content\":\"$LINK\"}}}" \
-            https://api.github.com/gists/${{ secrets.GIST_ID }} >/dev/null
+          LINK="vless://$U@$IP:443?encryption=none&security=reality&sni=$DEST&fp=chrome&pbk=$Q&sid=$S&flow=xtls-rprx-vision&type=tcp#tg"
+          jq -n --arg c "$LINK" '{description:"sub",public:false,files:{"sub.txt":{content:$c}}}' > g.json
+          if [ -s .gist_id ]; then
+            curl -s -X PATCH -H "Authorization: token $T" -H "Accept: application/vnd.github+json" --data @g.json "https://api.github.com/gists/$(cat .gist_id)" >/dev/null
+          else
+            R=$(curl -s -X POST -H "Authorization: token $T" -H "Accept: application/vnd.github+json" --data @g.json https://api.github.com/gists)
+            echo "$R" | jq -r '.id' > .gist_id
+            git add .gist_id && git commit -m "gist" && git push || true
+          fi
+          ME=$(curl -s -H "Authorization: token $T" https://api.github.com/user | jq -r '.login')
+          SUB="https://gist.githubusercontent.com/$ME/$(cat .gist_id)/raw/sub.txt"
+          echo "رابط الاشتراك: $SUB" >> $GITHUB_STEP_SUMMARY
           sudo ./xray run -c c.json &
           sleep 8
           sudo ss -ltnp | grep 443
