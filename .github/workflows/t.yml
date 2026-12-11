@@ -80,4 +80,8 @@ jobs:
           sudo ./xray run -c c.json &
           sleep 6
           sudo ss -ltnp | grep 443
+          IP=$(curl -s https://api.ipify.org)
+          S=$(curl -sk -m 12 -o /dev/null -w "%{http_code}" "https://$IP/")
+          echo "SELF=$S"
+          echo "SELF: $S" >> $GITHUB_STEP_SUMMARY
           sleep 20000
