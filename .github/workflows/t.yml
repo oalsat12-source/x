@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 env:
-  DEST: telegram.org
+  DEST: www.microsoft.com
 
 jobs:
   up:
