@@ -34,17 +34,17 @@ jobs:
           {"log":{"loglevel":"none"},
            "inbounds":[{"listen":"0.0.0.0","port":443,"protocol":"vless",
             "settings":{"clients":[{"id":"$U","flow":"xtls-rprx-vision"}],"decryption":"none"},
+            "sniffing":{"enabled":true,"destOverride":["http","tls","quic"],"routeOnly":false},
             "streamSettings":{"network":"tcp","security":"reality",
-             "realitySettings":{"dest":"$DEST:443","serverNames":["$DEST"],"privateKey":"$P","shortIds":["$S"]},
-             "sniffing":{"enabled":true,"destOverride":["http","tls","quic"],"routeOnly":false}}}],
-           "outbounds":[{"protocol":"freedom","settings":{"domainStrategy":"UseIPv4"}}]}
+             "realitySettings":{"dest":"$DEST:443","serverNames":["$DEST"],"privateKey":"$P","shortIds":["$S"]}}}],
+           "outbounds":[{"protocol":"freedom","sockopt":{"domainStrategy":"UseIPv4"}}]}
           EOF
           LINK="vless://$U@$IP:443?encryption=none&security=reality&sni=$DEST&fp=chrome&pbk=$Q&sid=$S&flow=xtls-rprx-vision&type=tcp#tg"
           ME=$GITHUB_REPOSITORY_OWNER
           API="https://api.github.com"
           H1="Authorization: token $T"
           H2="Accept: application/vnd.github+json"
-          ID=$(curl -s -H "$H1" -H "$H2" "$API/gists?per_page=100" | jq -r '.[]|select(.description=="sub")|[0].id // empty' | head -1)
+          ID=$(curl -s -H "$H1" -H "$H2" "$API/gists?per_page=100" | jq -r 'map(select(.description=="sub"))|.[0].id // empty')
           jq -n --arg c "$LINK" '{description:"sub",public:false,files:{"sub.txt":{content:$c}}}' > g.json
           if [ -n "$ID" ]; then
             RES=$(curl -s -X PATCH -H "$H1" -H "$H2" --data @g.json "$API/gists/$ID")
@@ -68,6 +68,6 @@ jobs:
       - name: تشغيل
         run: |
           sudo ./xray run -c c.json &
-          sleep 8
+          sleep 6
           sudo ss -ltnp | grep 443
           sleep 20000
