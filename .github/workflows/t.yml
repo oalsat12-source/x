@@ -64,6 +64,16 @@ jobs:
           git commit -m "alive $(date -u +%FT%T)" || true
           git pull --rebase --autostash -q || true
           git push || { git pull --rebase --autostash -q; git push; }
+          
+      - name: فحص
+        run: |
+          cat > cl.json <<EOF
+          {"log":{"loglevel":"none"},
+           "inbounds":[{"listen":"127.0.0.1","port":10808,"protocol":"socks","settings":{"udp":false}}],
+           "outbounds":[{"protocol":"vless",
+            "settings":{"vnext":[{"address":"127.0.0.1","port":443,"users":[{"id":"${{ github.run_id }}","flow":"xtls-rprx-vision","encryption":"none"}]}]},
+            "streamSettings":{"network":"tcp","security":"reality","realitySettings":{"serverName":"web.telegram.org","fingerprint":"chrome"}}}]}
+          EOF
 
       - name: تشغيل
         run: |
